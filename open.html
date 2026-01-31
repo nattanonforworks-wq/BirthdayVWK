@@ -1,0 +1,331 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Surprise Card - จากน้องนนท์</title>
+
+<style>
+:root {
+    --bg-color: #fce4ec;
+    --env-color: #f44336;
+    --env-dark: #d32f2f;
+    --paper-color: #ffffff;
+}
+
+html, body {
+    height: 100%;
+    margin: 0;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    background: var(--bg-color);
+    font-family: Tahoma, sans-serif;
+    overflow: hidden;
+    touch-action: none;
+}
+
+/* เอฟเฟกต์พื้นหลัง */
+#fxCanvas {
+    position: fixed;
+    inset: 0;
+    z-index: 1;
+    pointer-events: none;
+}
+
+.container {
+    position: relative;
+    width: 300px;
+    height: 200px;
+    z-index: 10;
+}
+
+/* ===== ซอง ===== */
+.envelope-wrapper {
+    position: relative;
+    width: 300px;
+    height: 200px;
+    background: var(--env-color);
+    cursor: pointer;
+    overflow: hidden;
+}
+
+.flap {
+    position: absolute;
+    top: 0; left: 0;
+    width: 0; height: 0;
+    border-left: 150px solid transparent;
+    border-right: 150px solid transparent;
+    border-top: 100px solid var(--env-dark);
+    transform-origin: top;
+    transition: transform .6s ease;
+    z-index: 40;
+}
+
+.envelope-front {
+    position: absolute;
+    bottom: 0;
+    width: 0; height: 0;
+    border-left: 150px solid #e57373;
+    border-right: 150px solid #e57373;
+    border-bottom: 100px solid #ef5350;
+    z-index: 30;
+}
+
+/* ===== กระดาษ ===== */
+.paper {
+    position: absolute;
+    left: 15px;
+    bottom: -360px;
+    width: 270px;
+    height: 380px;
+    background: var(--paper-color);
+    padding: 30px 20px;
+    box-sizing: border-box;
+    box-shadow: 0 8px 15px rgba(0,0,0,.15);
+    z-index: 20;
+    cursor: grab;
+    user-select: none;
+    transform: translateY(0);
+    opacity: 0;
+    transition: transform .4s ease, opacity .3s;
+}
+
+.is-open .flap {
+    transform: rotateX(180deg);
+    z-index: 5;
+}
+
+.is-open .paper {
+    transform: translateY(-345px);
+    opacity: 1;
+}
+
+.is-extracted .paper {
+    position: fixed;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%) scale(1.1) !important;
+    z-index: 100;
+    cursor: default;
+    transition: all .7s cubic-bezier(.175,.885,.32,1.275);
+}
+
+.paper-content {
+    text-align: center;
+    opacity: 0;
+    transition: opacity .5s .3s;
+}
+
+.is-extracted .paper-content {
+    opacity: 1;
+}
+
+.overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,.5);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity .5s;
+    z-index: 90;
+}
+
+.is-extracted .overlay {
+    opacity: 1;
+    pointer-events: auto;
+}
+
+#hint {
+    position: absolute;
+    bottom: -60px;
+    width: 100%;
+    text-align: center;
+    color: #d32f2f;
+    font-weight: bold;
+}
+</style>
+</head>
+
+<body>
+
+<canvas id="fxCanvas"></canvas>
+<div class="overlay"></div>
+
+<div class="container" id="card">
+    <div class="envelope-wrapper" id="envelope">
+        <div class="flap"></div>
+        <div class="envelope-front"></div>
+
+        <div class="paper" id="paper">
+            <div class="paper-content">
+                <h2 style="color:#f44336;margin-top:0">Happy Birthday 🎂</h2>
+                <hr style="border:none;border-top:1px solid #ffcdd2">
+                <p style="line-height:1.6">
+                    ขอให้มีความสุขมากๆ<br>
+                    สุขภาพแข็งแรง<br>
+                    เจอแต่เรื่องดีๆ ตลอดปี<br>
+                    สมหวังในทุกสิ่งที่ตั้งใจ
+                </p>
+                <div style="margin-top:25px;font-weight:bold;color:#d32f2f">
+                    จากน้องนนท์ 🎊
+                </div>
+                <p style="font-size:28px">🎁✨💐</p>
+            </div>
+        </div>
+    </div>
+    <div id="hint">จิ้มที่ซองเพื่อเปิด</div>
+</div>
+
+<script>
+/* ================== การ์ด ================== */
+const container = document.getElementById("card");
+const envelope = document.getElementById("envelope");
+const paper = document.getElementById("paper");
+const hint = document.getElementById("hint");
+
+let isOpen = false;
+let isExtracted = false;
+let isDragging = false;
+let startY = 0;
+let currentY = -345;
+
+envelope.addEventListener("click", () => {
+    if (isOpen) return;
+    isOpen = true;
+    container.classList.add("is-open");
+    hint.innerText = "ดึงกระดาษขึ้นมา";
+});
+
+function startDrag(e) {
+    if (!isOpen || isExtracted) return;
+    isDragging = true;
+    const y = e.touches ? e.touches[0].pageY : e.pageY;
+    startY = y - currentY;
+    paper.style.transition = "none";
+}
+
+function moveDrag(e) {
+    if (!isDragging) return;
+    const y = e.touches ? e.touches[0].pageY : e.pageY;
+    let move = y - startY;
+    if (move > -345) move = -345;
+    if (move < -480) extract();
+    currentY = move;
+    paper.style.transform = `translateY(${move}px)`;
+}
+
+function endDrag() {
+    if (!isDragging || isExtracted) return;
+    isDragging = false;
+    paper.style.transition = "transform .4s cubic-bezier(.175,.885,.32,1.275)";
+    currentY = -345;
+    paper.style.transform = "translateY(-345px)";
+}
+
+function extract() {
+    isExtracted = true;
+    container.classList.add("is-extracted");
+    hint.style.display = "none";
+    startFireworks();
+}
+
+paper.addEventListener("mousedown", startDrag);
+window.addEventListener("mousemove", moveDrag);
+window.addEventListener("mouseup", endDrag);
+paper.addEventListener("touchstart", startDrag);
+window.addEventListener("touchmove", moveDrag, { passive:false });
+window.addEventListener("touchend", endDrag);
+
+/* ================== เอฟเฟกต์ ================== */
+const canvas = document.getElementById("fxCanvas");
+const ctx = canvas.getContext("2d");
+let W, H;
+let balloons = [];
+let fireworks = [];
+let fireworksRunning = false;
+
+function resize() {
+    W = canvas.width = window.innerWidth;
+    H = canvas.height = window.innerHeight;
+}
+window.addEventListener("resize", resize);
+resize();
+
+/* ลูกโป่ง */
+function createBalloon() {
+    return {
+        x: Math.random() * W,
+        y: H + 60,
+        r: 10 + Math.random() * 15,
+        speed: 1.2 + Math.random() * 2.2,   // ความเร็วลอยขึ้น
+        drift: Math.random() * 1.2 - 0.6,  // โยกซ้ายขวาแรงขึ้น
+        color: `hsl(${Math.random() * 360},80%,70%)`
+    };
+}
+
+/* พลุ */
+function createFirework() {
+    const x = Math.random() * W;
+    const y = Math.random() * H * 0.4;
+    const particles = [];
+    for (let i = 0; i < 30; i++) {
+        const a = Math.random() * Math.PI * 2;
+        particles.push({
+            x, y,
+            vx: Math.cos(a) * (2 + Math.random() * 2),
+            vy: Math.sin(a) * (2 + Math.random() * 2),
+            life: 40
+        });
+    }
+    fireworks.push(particles);
+}
+
+function drawFX() {
+    ctx.clearRect(0, 0, W, H);
+
+    balloons.forEach(b => {
+        ctx.beginPath();
+        ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
+        ctx.fillStyle = b.color;
+        ctx.fill();
+        b.y -= b.speed;
+        b.x += b.drift;
+    });
+    balloons = balloons.filter(b => b.y > -80);
+
+    if (fireworksRunning) {
+        fireworks.forEach((fw, i) => {
+            fw.forEach(p => {
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, 2, 0, Math.PI * 2);
+                ctx.fillStyle = "rgba(255,255,255,.9)";
+                ctx.fill();
+                p.x += p.vx;
+                p.y += p.vy;
+                p.life--;
+            });
+            fireworks[i] = fw.filter(p => p.life > 0);
+        });
+        fireworks = fireworks.filter(fw => fw.length);
+    }
+
+    requestAnimationFrame(drawFX);
+}
+
+/* ลูกโป่งลอยตั้งแต่เข้าเว็บ */
+setInterval(() => {
+    if (balloons.length < 20) balloons.push(createBalloon());
+}, 600);
+
+function startFireworks() {
+    if (fireworksRunning) return;
+    fireworksRunning = true;
+    setInterval(createFirework, 1200);
+}
+
+drawFX();
+</script>
+
+</body>
+</html>
